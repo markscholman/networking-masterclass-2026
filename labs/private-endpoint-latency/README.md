@@ -119,8 +119,7 @@ the same reveal with a fraction of the resources and deploy time.
 
 **macOS / bash note:** the deploy/cleanup and on-VM scripts are written for stock-macOS
 bash 3.2, so they run as-is on a Mac. On **Windows**, use the PowerShell 7 variants
-(`deploy.ps1` / `cleanup.ps1`); the Part B/C demo drivers are bash-only — run them via
-WSL or Git Bash (see [What you'll see](#what-youll-see--run-it-yourself)).
+(`deploy.ps1` / `cleanup.ps1`); native PowerShell drivers are included for Parts B/C (see [What you'll see](#what-youll-see--run-it-yourself)).
 
 ---
 
@@ -272,7 +271,7 @@ parameters (or the same env vars).
 
 The deploy output gives you the `CLIENT_IP`, `NEAR_FQDN`, and `FAR_FQDN` you'll plug in
 below. `lab-on-vm.sh` runs **on the Linux client VM** (always bash); the from-laptop
-Part B/C scripts are **bash** — on Windows run them via WSL or Git Bash.
+Parts B/C include both Bash and PowerShell drivers.
 
 ### Part A — the latency reveal
 
@@ -284,8 +283,8 @@ ssh azureuser@<CLIENT_IP> 'sudo lab-on-vm.sh <NEAR_FQDN> <FAR_FQDN>'
 ```
 
 **Step 1 — watch DNS.** The script runs `dig` against both blob FQDNs. **Both** resolve
-to private IPs in the *same local subnet* (`10.20.2.x`). From DNS alone the two services
-look identical and equally "local."
+to addresses in the same private-endpoint subnet. Check for `10.20.2.x` in the simple
+topology or `10.30.1.x` in the cross-region topology.
 
 **Step 2 — watch latency.** The script runs `mtr -T -P 443 -c 20 --report` against each
 FQDN — a TCP SYN to port 443, exactly what a real TLS data-plane connection opens with.
@@ -316,8 +315,10 @@ RG=rg-pe-latency-lab CLIENT_IP=<CLIENT_IP> ADMIN_USER=azureuser \
   ./scripts/part-b-routes.sh
 ```
 
-> On Windows: set the same values as `$env:` variables and run
-> `bash ./scripts/part-b-routes.sh` from WSL or Git Bash.
+> On Windows / PowerShell 7+: run the native port instead —
+> `./scripts/part-b-routes.ps1 -ClientIp <CLIENT_IP> -Rg rg-pe-latency-lab`
+> (the same `$env:` variables also work). Or use `bash ./scripts/part-b-routes.sh`
+> from WSL or Git Bash.
 
 **Step 1 — read the truth.** `az network nic show-effective-route-table -n nic-client`
 shows the injected `/32` `InterfaceEndpoint` routes, one per PE. These are
@@ -377,8 +378,10 @@ RG=rg-pe-latency-lab CLIENT_IP=<CLIENT_IP> ADMIN_USER=azureuser \
   ./scripts/part-c-firewall.sh
 ```
 
-> On Windows: set the same values as `$env:` variables and run
-> `bash ./scripts/part-c-firewall.sh` from WSL or Git Bash.
+> On Windows / PowerShell 7+: run the native port instead —
+> `./scripts/part-c-firewall.ps1 -ClientIp <CLIENT_IP> -FarFqdn <FAR_FQDN> -NearFqdn <NEAR_FQDN>`
+> (the same `$env:` variables also work). Or use `bash ./scripts/part-c-firewall.sh`
+> from WSL or Git Bash.
 
 An Azure Firewall **application rule is a TLS-terminating proxy**, not an L4 filter. AzFW
 terminates the client TCP/TLS, **reads the SNI**, does its **own DNS lookup**, then opens
@@ -496,9 +499,9 @@ because AzFW is the real TCP endpoint, latency to a far region collapses to ~loc
 | `cloud-init.yaml` | Bootstraps the VM: installs `mtr` / `dig` / `traceroute` / `curl`, drops the reveal script at `/usr/local/bin/lab-on-vm.sh`. |
 | `deploy.sh` / `deploy.ps1` | az-CLI wrapper: prereqs, IP detection, SSH key, deploy (honors `DEPLOY_FIREWALL=1`), prints next steps for Parts A/B/C. |
 | `cleanup.sh` / `cleanup.ps1` | Deletes the whole resource group (firewall included). |
-| `scripts/lab-on-vm.sh` | Part A: readable copy of the on-VM latency reveal script (runs on the client VM). |
-| `scripts/part-b-routes.sh` | Part B: "your routes might be lying" — effective routes, legacy `/32` UDR, then `RouteTableEnabled` + summary UDR. Runs from your machine. |
-| `scripts/part-c-firewall.sh` | Part C: "the firewall is a proxy" — AzFW app rule, DNS-zone-link dependency, impossible-latency `mtr`. Runs from your machine. |
+| `scripts/lab-on-vm.sh` / `.ps1` | Part A: readable copy of the on-VM latency reveal script (runs on the client VM). |
+| `scripts/part-b-routes.sh` / `.ps1` | Part B: "your routes might be lying" — effective routes, legacy `/32` UDR, then `RouteTableEnabled` + summary UDR. Runs from your machine. |
+| `scripts/part-c-firewall.sh` / `.ps1` | Part C: "the firewall is a proxy" — AzFW app rule, DNS-zone-link dependency, impossible-latency `mtr`. Runs from your machine. |
 | `private-endpoint-latency-diagram.svg` | Part A slide diagram (control-vs-data-plane). |
 | `private-endpoint-firewall-diagram.svg` | Parts B/C slide diagram (hub + firewall path, the route lie, the proxy). |
 
